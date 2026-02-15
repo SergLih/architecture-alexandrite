@@ -1,0 +1,28 @@
+@startuml
+actor Operator
+participant API_MES as "API MES"
+participant Redis as "Redis Cache"
+participant Database as "База данных"
+participant RabbitMQ
+
+== Чтение списка заказов ==
+Operator -> API_MES : Запрос списка заказов
+API_MES -> Redis : GET orders:list:user:{user_id}
+alt Кеш есть
+    Redis --> API_MES : Возвращает данные
+else Кеш отсутствует
+    API_MES -> Database : SELECT заказов
+    Database --> API_MES : Передает список заказов
+    API_MES -> Redis : SET orders:list:user:{user_id}
+    Redis --> API_MES : Подтверждение записи
+end
+API_MES --> Operator : Ответ с данными
+
+== Обновление статуса заказа ==
+Operator -> API_MES : Обновление заказа
+API_MES -> Database : UPDATE заказ
+Database --> API_MES : Подтверждение
+API_MES -> RabbitMQ : Публикация события изменения
+API_MES -> Redis : DEL orders:list:user:{user_id}
+Redis --> API_MES : Подтверждение инвалидации
+@enduml
